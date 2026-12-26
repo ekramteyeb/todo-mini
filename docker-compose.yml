@@ -1,0 +1,60 @@
+services:
+
+  mongodb:
+    image: mongo:7.0
+    container_name: todo-mini-mongodb
+    restart: unless-stopped
+
+    volumes:
+      - mongo-data:/data/db
+
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "db.adminCommand('ping').ok"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    image: todo-mini-backend:latest
+    container_name: todo-mini-backend
+    restart: unless-stopped
+
+    environment:
+      PORT: 5000
+      MONGO_URI: mongodb://mongodb:27017/todo-mini
+
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:5000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build: ./frontend
+    image: todo-mini-frontend:latest
+    container_name: todo-mini-frontend
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8080:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
